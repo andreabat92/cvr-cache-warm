@@ -2,7 +2,7 @@
 # Tiene calda la cache delle 8 pagine chiave, solo GET, una richiesta alla volta.
 # Ogni 4 minuti: le 8 pagine di CHIAVE senza cookie (home, /oct-roma/, /prenota/, /prezzi/ + 4 piu' visitate; prova 1 ora: a 4 min mai MISS).
 # Una volta all'ora (e all'avvio): le stesse 4 pagine con iPhone UA + cookie cvrwarm=1.
-# Una volta all'ora (e all'avvio): giro completo della sitemap, senza cookie.
+# Una volta all'ora (e all'avvio): giro completo della sitemap, senza cookie. Se sitemap.xml non da' l'indice, registra codice e inizio risposta e salta il giro (non si ferma).
 # Ogni richiesta stampa: ora, x-cache-status, codice HTTP, tempo, URL (serve a ricavare la durata della cache nginx).
 # Dopo un errore aspetta 5 minuti senza fare richieste; si ferma con errore se anche la richiesta successiva fallisce. Esce da solo dopo DURATA secondi (meno del timeout del job).
 BASE=https://campovisivoroma.it
@@ -33,7 +33,16 @@ get() {
 }
 
 sitemap() {
-  curl -sS --max-time 15 "$BASE/sitemap.xml" | grep -o '<loc>[^<]*' | sed 's/<loc>//' | grep '\.xml$' > "$H.idx" || { echo "ERRORE sitemap.xml"; exit 1; }
+  cod=$(curl -sS --max-time 15 -o "$H.xml" -w '%{http_code}' "$BASE/sitemap.xml" 2> "$H.err")
+  if ! grep -o '<loc>[^<]*' "$H.xml" 2>/dev/null | sed 's/<loc>//' | grep '\.xml$' > "$H.idx"; then
+    # Non fermare il riscaldamento: registra cosa e' arrivato e salta solo questo giro.
+    echo "$(date -u +%H:%M:%S) ERRORE sitemap.xml codice ${cod:-?} $(cat "$H.err") - salto il giro sitemap"
+    head -c 300 "$H.xml" 2>/dev/null | tr '\n\r' '  '; echo
+    rm -f "$H.xml" "$H.idx"
+    sleep "$PAUSA"
+    return 0
+  fi
+  rm -f "$H.xml"
   sleep "$PAUSA"
   while read -r s; do
     curl -sS --max-time 15 "$s" | grep -o '<loc>[^<]*' | sed 's/<loc>//' >> "$H.urls"

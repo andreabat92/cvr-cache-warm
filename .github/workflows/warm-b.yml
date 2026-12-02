@@ -1,0 +1,29 @@
+name: warm-b
+# Riserva sfasata di warm: parte al minuto 37; se warm e' gia' in corso non fa nulla.
+on:
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: warm-b
+  cancel-in-progress: false
+permissions:
+  actions: read
+  contents: read
+jobs:
+  warm-b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Salta se warm e' in corso
+        id: chk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          n=$(gh run list --workflow warm.yml --status in_progress --json databaseId --jq length)
+          echo "warm in corso: $n"
+          [ "$n" -gt 0 ] && echo "skip=1" >> "$GITHUB_OUTPUT" || echo "skip=0" >> "$GITHUB_OUTPUT"
+      - if: steps.chk.outputs.skip == '0'
+        run: sh scalda-cache.sh

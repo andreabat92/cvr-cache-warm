@@ -1,4 +1,6 @@
 name: warm
+# Catena: a fine run (riuscito o fallito) lancia da solo il run successivo,
+# perche' GitHub salta quasi tutti gli avvii orari. Lo schedule resta come riserva.
 on:
   schedule:
     - cron: '7 * * * *'
@@ -17,12 +19,15 @@ jobs:
       - uses: actions/checkout@v4
       - run: echo "START=$(date +%s)" >> "$GITHUB_ENV"
       - run: sh scalda-cache.sh
-      - name: Riavvio se il run e' morto
-        if: failure()
+      - name: Lancia il run successivo
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          ESITO: ${{ job.status }}
         run: |
-          if [ $(( $(date +%s) - START )) -lt 600 ]; then echo "Run durato meno di 10 minuti: non riavvio"; exit 0; fi
-          sleep 300
+          if [ "$ESITO" != "success" ]; then
+            if [ $(( $(date +%s) - START )) -lt 600 ]; then echo "Fallito in meno di 10 minuti: non riavvio"; exit 0; fi
+            sleep 300
+          fi
           gh workflow run warm.yml

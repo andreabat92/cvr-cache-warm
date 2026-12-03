@@ -1,5 +1,6 @@
 name: warm-b
 # Riserva sfasata di warm: parte al minuto 37; se warm e' gia' in corso non fa nulla.
+# Se ha girato, alla fine rilancia la catena di warm.
 on:
   schedule:
     - cron: '37 * * * *'
@@ -8,7 +9,7 @@ concurrency:
   group: warm-b
   cancel-in-progress: false
 permissions:
-  actions: read
+  actions: write
   contents: read
 jobs:
   warm-b:
@@ -27,3 +28,9 @@ jobs:
           [ "$n" -gt 0 ] && echo "skip=1" >> "$GITHUB_OUTPUT" || echo "skip=0" >> "$GITHUB_OUTPUT"
       - if: steps.chk.outputs.skip == '0'
         run: sh scalda-cache.sh
+      - name: Rilancia la catena di warm
+        if: ${{ !cancelled() && steps.chk.outputs.skip == '0' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run warm.yml
